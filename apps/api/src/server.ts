@@ -1,7 +1,7 @@
 import { buildApp } from './app.js';
 import { prisma } from './db.js';
 import { env } from './env.js';
-import { schedulePurge } from './modules/trash/trash.service.js';
+import { schedulePurge } from './modules/trash/purge.js';
 import { ensureBucket } from './storage.js';
 
 const app = buildApp();
