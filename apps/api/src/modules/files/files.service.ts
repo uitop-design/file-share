@@ -6,7 +6,7 @@ import type { File } from '../../generated/prisma/client.js';
 import { fileDto } from '../../serializers.js';
 import { deleteObjects, objectSize, presignDownload, presignUpload } from '../../storage.js';
 import { activeFolder } from '../folders/folders.service.js';
-import { siblingNames } from '../folders/tree.js';
+import { siblingNames, uniqueName } from '../folders/tree.js';
 import { assertFits } from '../users/quota.js';
 
 type UploadRequest = { name: string; size: number; mimeType: string; folderId: string | null };
@@ -56,10 +56,12 @@ export async function completeUpload(ownerId: string, id: string) {
     throw new AppError(409, 'UPLOAD_INCOMPLETE', 'Stored size does not match the announced size');
   }
 
+  // Another upload may have taken the name while this one was in flight.
+  const taken = await siblingNames(ownerId, file.folderId, 'file');
   const now = new Date();
   const ready = await prisma.file.update({
     where: { id },
-    data: { status: 'READY', createdAt: now, updatedAt: now },
+    data: { status: 'READY', name: uniqueName(file.name, taken), createdAt: now, updatedAt: now },
   });
   return fileDto(ready);
 }
