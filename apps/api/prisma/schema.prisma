@@ -1,0 +1,88 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Account owners. There is no login, users come from the seed and are picked in the UI.
+model User {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  name        String   @db.VarChar(80)
+  email       String   @unique @db.VarChar(160)
+  /// Storage limit in bytes. Ready files count, including the ones in trash.
+  quotaBytes  BigInt
+  createdAt   DateTime @default(now())
+
+  folders Folder[]
+  files   File[]
+}
+
+model Folder {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  ownerId   String    @db.Uuid
+  /// Null means the folder sits in the user's root.
+  parentId  String?   @db.Uuid
+  name      String    @db.VarChar(120)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  /// Set when the folder is moved to trash. Its contents stay as they are and hide with it.
+  deletedAt DateTime?
+
+  owner    User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  parent   Folder?  @relation("FolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children Folder[] @relation("FolderTree")
+  files    File[]
+
+  @@index([ownerId, parentId])
+  @@index([ownerId, deletedAt])
+}
+
+enum FileStatus {
+  /// Upload URL handed out, object not confirmed yet
+  PENDING
+  READY
+}
+
+model File {
+  id         String     @id @default(uuid(7)) @db.Uuid
+  ownerId    String     @db.Uuid
+  folderId   String?    @db.Uuid
+  name       String     @db.VarChar(200)
+  mimeType   String     @db.VarChar(120)
+  size       BigInt
+  storageKey String     @unique @db.VarChar(200)
+  status     FileStatus @default(PENDING)
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+  deletedAt  DateTime?
+
+  owner  User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  folder Folder?     @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  shares ShareLink[]
+
+  @@index([ownerId, folderId])
+  @@index([ownerId, status])
+}
+
+model ShareLink {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  fileId        String    @db.Uuid
+  /// Random URL-safe token used in the public link
+  token         String    @unique @db.VarChar(64)
+  /// argon2id hash, null when the link is open
+  passwordHash  String?
+  expiresAt     DateTime?
+  maxDownloads  Int?
+  downloadCount Int       @default(0)
+  createdAt     DateTime  @default(now())
+  revokedAt     DateTime?
+
+  file File @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([fileId])
+}
